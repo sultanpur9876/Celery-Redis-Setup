@@ -1,0 +1,85 @@
+version: '3.8'
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: Fast_API
+    volumes:
+      - .:/src
+    ports:
+      - "8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    env_file:
+      - .env
+
+  mysql:
+    image: mysql:8.0
+    container_name: fastapi_mysql
+    env_file:
+      - .env
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u${MYSQL_USER}", "-p${MYSQL_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  adminer:
+    image: adminer
+    restart: always
+    ports:
+      - 8982:8080
+
+  #Celery
+  celery:
+    restart: always
+    build:
+      context: .
+    # command: uv run celery -A src.celery_app worker -l DEBUG
+    volumes:
+      - .:/src
+    container_name: celery
+    env_file:
+      - .env
+    depends_on:
+      - mysql
+      - redis
+      - web
+  
+  # Celery Beat
+  celery_beat:
+    restart: always
+    build:
+      context: .
+    # command: uv run celery -A src.celery_app beat --loglevel=info
+    volumes:
+      - .:/src
+    container_name: celerybeat
+    env_file:
+      - .env
+    depends_on:
+      - mysql
+      - redis
+      - web
+
+  redis:
+    image: redis
+    ports:
+      - "6379:6379"
+
+  redis-commander:
+    image: rediscommander/redis-commander
+    ports:
+      - "8081:8081"
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+
+volumes:
+  mysql_data:
